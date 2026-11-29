@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CertChain – Fake Certificate Verification</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1a1d29;--mut:#667085;--bd:#e3e6ef;--pri:#4f46e5;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--okbg:#e8f7ee;--badbg:#fdeaea;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1117;--card:#181b25;--tx:#eceef6;--mut:#9aa1b5;--bd:#2a2f3f;--pri:#818cf8;--okbg:#10291a;--badbg:#341616}}
+:root[data-theme="dark"]{--bg:#0f1117;--card:#181b25;--tx:#eceef6;--mut:#9aa1b5;--bd:#2a2f3f;--pri:#818cf8;--okbg:#10291a;--badbg:#341616}
+html{color-scheme:light dark;scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+.wrap{max-width:820px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:26px;margin:8px 0 2px}h1 span{color:var(--pri)}
+.sub{color:var(--mut);margin:0 0 18px}
+nav{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+nav button{flex:1;min-width:110px;padding:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font-size:15px;cursor:pointer}
+nav button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:18px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:15px}
+.btn{margin-top:14px;padding:11px 18px;border:0;border-radius:10px;background:var(--pri);color:#fff;font-size:15px;cursor:pointer}
+.btn.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+.cert{border:3px double var(--pri);border-radius:12px;padding:22px;text-align:center}
+.cert h2{margin:0;color:var(--pri);letter-spacing:1px}
+.cert .nm{font-size:26px;font-weight:700;margin:10px 0}
+.hash{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all;color:var(--mut)}
+#qr{display:flex;justify-content:center;margin:12px 0}
+.res{border-radius:12px;padding:16px;margin-top:14px;font-weight:600}
+.res.ok{background:var(--okbg);color:var(--ok)}.res.bad{background:var(--badbg);color:var(--bad)}.res.warn{background:var(--badbg);color:var(--warn)}
+.res small{display:block;font-weight:400;color:var(--tx);margin-top:6px}
+.blk{border-left:4px solid var(--ok);padding:8px 12px;margin:10px 0;background:var(--bg);border-radius:6px;overflow-x:auto}
+.blk.bad{border-color:var(--bad)}
+.hidden{display:none}
+.stats{display:flex;gap:12px;flex-wrap:wrap}.stats div{flex:1;min-width:120px;text-align:center}.stats b{font-size:22px;display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Cert<span>Chain</span></h1>
+<p class="sub">Tamper-proof certificates: every certificate is hashed with SHA-256 and linked into a chain, so any edit is caught instantly.</p>
+<nav>
+<button class="on" data-t="issue">Issue</button>
+<button data-t="verify">Verify</button>
+<button data-t="ledger">Ledger</button>
+</nav>
+
+<section id="issue">
+<div class="card">
+<div class="row"><div><label>Student name</label><input id="name" placeholder="e.g. Aman Verma"></div>
+<div><label>Course / Achievement</label><input id="course" placeholder="e.g. Java Full-Stack Workshop"></div></div>
+<div class="row"><div><label>Institution</label><input id="inst" placeholder="e.g. ABC Institute of Technology"></div>
+<div><label>Issue date</label><input id="date" type="date"></div></div>
+<button class="btn" id="issueBtn">Issue certificate</button>
+</div>
+<div id="out" class="card hidden"></div>
+</section>
+
+<section id="verify" class="hidden">
+<div class="card">
+<label>Certificate ID (from the certificate or QR code)</label><input id="vid" placeholder="e.g. CC-1A2B3C4D">
+<p class="sub" style="margin:12px 0 0">Optional: type the details printed on the certificate to catch forged text.</p>
+<div class="row"><div><label>Name on certificate</label><input id="vname"></div><div><label>Course on certificate</label><input id="vcourse"></div></div>
+<button class="btn" id="verBtn">Verify</button>
+<div id="vres"></div>
+</div>
+</section>
+
+<section id="ledger" class="hidden">
+<div class="card stats"><div><b id="sCount">0</b>certificates</div><div><b id="sState">–</b>chain status</div></div>
+<div class="card">
+<button class="btn sec" id="chk" style="margin:0 8px 8px 0">Check chain integrity</button>
+<button class="btn sec" id="tam" style="margin:0 8px 8px 0">Simulate tampering</button>
+<button class="btn sec" id="rst" style="margin:0 0 8px 0">Reset demo</button>
+<div id="blocks"></div>
+</div>
+</section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const payload=b=>[b.index,b.id,b.name,b.course,b.inst,b.date,b.ts,b.prev].join('|');
+let chain=[];
+const KEY='certchain-v1';
+function save(){try{localStorage.setItem(KEY,JSON.stringify(chain))}catch(e){}}
+function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
+async function mk(index,id,name,course,inst,date,prev){
+  const b={index,id,name,course,inst,date,ts:Date.now(),prev};
+  b.hash=await sha(payload(b));return b;
+}
+async function init(){
+  chain=load()||[];
+  if(!chain.length){
+    chain.push(await mk(0,'GENESIS','—','—','—','—','0'.repeat(64)));
+    chain.push(await mk(1,'CC-DEMO0001','Riya Sharma','Java Full-Stack Workshop','ABC Institute of Technology','2026-11-01',chain[0].hash));
+    save();
+  }
+  render();
+}
+async function verifyChain(){
+  for(let i=0;i<chain.length;i++){
+    const b=chain[i];
+    if(await sha(payload(b))!==b.hash)return i;
+    if(i>0&&b.prev!==chain[i-1].hash)return i;
+  }
+  return -1;
+}
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+async function render(){
+  $('sCount').textContent=chain.length-1;
+  const bad=await verifyChain();
+  $('sState').textContent=bad<0?'Valid ✔':'Broken ✖';
+  $('sState').style.color=bad<0?'var(--ok)':'var(--bad)';
+  $('blocks').innerHTML=chain.map((b,i)=>`<div class="blk ${bad>=0&&i>=bad?'bad':''}"><b>#${b.index} · ${esc(b.id)}</b><br>${esc(b.name)} – ${esc(b.course)}<br>
+<span class="hash">hash: ${b.hash}<br>prev: ${b.prev}</span></div>`).join('');
+}
+$('issueBtn').onclick=async()=>{
+  const name=$('name').value.trim(),course=$('course').value.trim(),inst=$('inst').value.trim(),date=$('date').value||new Date().toISOString().slice(0,10);
+  if(!name||!course||!inst){alert('Please fill in name, course and institution.');return}
+  const id='CC-'+crypto.getRandomValues(new Uint32Array(1))[0].toString(16).toUpperCase().padStart(8,'0');
+  const b=await mk(chain.length,id,name,course,inst,date,chain[chain.length-1].hash);
+  chain.push(b);save();render();
+  $('out').classList.remove('hidden');
+  $('out').innerHTML=`<div class="cert"><h2>CERTIFICATE OF ACHIEVEMENT</h2><div>This is to certify that</div><div class="nm">${esc(name)}</div>
+<div>has successfully completed <b>${esc(course)}</b></div><div>${esc(inst)} · ${esc(date)}</div><div id="qr"></div>
+<div><b>${id}</b></div><div class="hash">SHA-256: ${b.hash}</div></div>
+<button class="btn sec" onclick="window.print()">Print / save as PDF</button>`;
+  try{new QRCode($('qr'),{text:id,width:120,height:120})}catch(e){$('qr').textContent='[QR unavailable]'}
+};
+$('verBtn').onclick=async()=>{
+  const id=$('vid').value.trim().toUpperCase(),n=$('vname').value.trim(),c=$('vcourse').value.trim(),r=$('vres');
+  const i=chain.findIndex(b=>b.id===id&&b.index>0);
+  if(i<0){r.innerHTML='<div class="res bad">✖ FAKE / NOT FOUND<small>No certificate with this ID exists in the ledger.</small></div>';return}
+  const b=chain[i];
+  const intact=await sha(payload(b))===b.hash&&(await verifyChain())<0;
+  if(!intact){r.innerHTML='<div class="res warn">⚠ RECORD TAMPERED<small>The stored record no longer matches its hash. The chain was modified after issue.</small></div>';return}
+  if((n&&n.toLowerCase()!==b.name.toLowerCase())||(c&&c.toLowerCase()!==b.course.toLowerCase())){
+    r.innerHTML=`<div class="res bad">✖ DETAILS DO NOT MATCH<small>The ID is real but the details differ. Genuine record: ${esc(b.name)} – ${esc(b.course)}. The certificate you hold may be forged.</small></div>`;return}
+  r.innerHTML=`<div class="res ok">✔ GENUINE CERTIFICATE<small>${esc(b.name)} · ${esc(b.course)} · ${esc(b.inst)} · ${esc(b.date)}<br><span class="hash">${b.hash}</span></small></div>`;
+};
+$('chk').onclick=render;
+$('tam').onclick=()=>{if(chain.length>1){chain[1].name='Forged Name';save();render()}};
+$('rst').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}init()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  ['issue','verify','ledger'].forEach(s=>$(s).classList.toggle('hidden',s!==b.dataset.t));
+  if(b.dataset.t==='ledger')render();
+});
+init();
+</script>
+</body>
+</html>
